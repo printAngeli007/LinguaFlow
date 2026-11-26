@@ -38,10 +38,70 @@ npm run dev
 ```
 Vite: http://localhost:5173, API: http://localhost:8000.
 
-## AI Tutor
-Для справжніх AI-відповідей створіть API key у кабінеті AI-провайдера та задайте `OPENAI_API_KEY`, `OPENAI_MODEL` і `OPENAI_BASE_URL` у `.env`. API key для OpenAI API оформлюється окремо від підписки ChatGPT і може вимагати налаштованої оплати API. Після зміни `.env` перебудуйте backend: `docker compose up -d --build backend`.
+## AI Tutor (локальна модель Ollama)
 
-Без ключа Tutor працює в demo mode: кілька заготовлених граматичних пояснень і прикладів. Це не генеративна модель. З API key Tutor використовує CEFR-інструкції, останні репліки діалогу та контекст опублікованих уроків і словника з PostgreSQL. Це контекстне навчання (retrieval/context injection), не fine-tuning моделі.
+AI Tutor працює з локальною генеративною моделлю через [Ollama](https://ollama.com/). Для поточної конфігурації проєкту використовується `qwen3:1.7b`. OpenAI API key або платна підписка для роботи локального AI не потрібні.
+
+### 1. Встановіть Ollama та завантажте модель
+
+Встановіть Ollama для Windows, а потім у CMD виконайте:
+
+```cmd
+ollama pull qwen3:1.7b
+```
+
+Якщо команда `ollama` не розпізнається, використайте повний шлях:
+
+```cmd
+"%LOCALAPPDATA%\Programs\Ollama\ollama.exe" pull qwen3:1.7b
+```
+
+### 2. Дозвольте Docker звертатися до Ollama на Windows
+
+Оскільки Backend працює в Docker, Ollama має слухати не лише `localhost`, а адресу `0.0.0.0:11434`. Закрийте Ollama з системного трея, відкрийте CMD і запустіть сервер:
+
+```cmd
+set "OLLAMA_HOST=0.0.0.0:11434"
+"%LOCALAPPDATA%\Programs\Ollama\ollama.exe" serve
+```
+
+Залиште це вікно відкритим, поки користуєтеся AI Tutor. У Windows Firewall дозвольте доступ до порту `11434` лише в потрібному приватному мережевому профілі. Не налаштовуйте переадресацію цього порту на роутері та не відкривайте Ollama в публічний інтернет.
+
+### 3. Налаштуйте `.env`
+
+Додайте або оновіть у кореневому `.env` такі змінні, не видаляючи наявні налаштування Django та PostgreSQL:
+
+```env
+OLLAMA_ENABLED=1
+OLLAMA_BASE_URL=http://host.docker.internal:11434
+OLLAMA_MODEL=qwen3:1.7b
+OLLAMA_NUM_CTX=2048
+OLLAMA_TIMEOUT=180
+```
+
+`host.docker.internal` — адреса хост-комп'ютера, за якою контейнер Backend звертається до Ollama на Windows.
+
+### 4. Перезапустіть Backend
+
+Після зміни `.env` у корені проєкту виконайте:
+
+```cmd
+docker compose up -d --build backend frontend
+```
+
+Перевірити доступність Ollama з контейнера Backend можна командою:
+
+```cmd
+docker exec linguaflow-backend python -c "import urllib.request; print(urllib.request.urlopen('http://host.docker.internal:11434/api/tags', timeout=10).read().decode())"
+```
+
+У відповіді має бути модель `qwen3:1.7b`.
+
+### Як AI Tutor використовує навчальні матеріали
+
+AI Tutor отримує інструкції відповідно до рівня CEFR, останні репліки діалогу та контекст опублікованих уроків і словника з PostgreSQL. Це retrieval/context injection — передавання релевантного контексту моделі під час запиту, а не fine-tuning або перенавчання моделі.
+
+Якщо `OLLAMA_ENABLED=0`, застосунок використовує demo mode із заготовленими відповідями. Це не генеративна модель. Якщо Ollama увімкнена, але недоступна, перевірте, чи працює `ollama serve`, чи слухає сервер `0.0.0.0:11434`, та чи доступна адреса `host.docker.internal:11434` із контейнера Backend.
 
 ## Kubernetes / AWS
 Kubernetes manifests: `infra/kubernetes/`. Замініть image names і Secret values перед застосуванням.
@@ -75,22 +135,3 @@ The Android emulator uses `http://10.0.2.2:8000/api`. For a physical phone, repl
 ## Course mapping
 
 See `docs/COURSE_MAPPING.md` for the mapping from each discipline to concrete code and demonstration evidence.
-
-
-## Photography
-The web interface includes real Unsplash photographs for the dashboard, lesson cards and AI Tutor panel. They load from Unsplash's image CDN and therefore require an internet connection. Full photographer attribution and source links are in `docs/IMAGE_CREDITS.md`.
-
-
-## Teacher Studio
-
-Увійдіть як `teacher` / `TeachEnglish123!`. Для користувача з групою Django `Teachers` або прапорцем `is_staff` у навігації з'явиться Teacher Studio. Викладач може створювати, редагувати, публікувати та видаляти уроки, додавати вправи й слова словника. Матеріали опублікованих уроків доступні AI Tutor як навчальний контекст.
-
-Управління доступом: у Django Admin можна призначити користувача до групи `Teachers`. Група створюється командою `seed_demo`. Звичайні учні не мають доступу до teacher API.
-
-
-### Teacher login
-
-- Username: `teacher`
-- Password: `TeachEnglish123!`
-
-Після `docker compose up -d --build backend` команда `seed_demo` створює локальний демо-акаунт `teacher` і групу `Teachers`. Увійдіть в UI під цим користувачем — з'явиться `Teacher Studio`. Там доступні створення, редагування, публікація й видалення уроків, а також додавання вправ і слів. Для production видаліть або змініть демо-паролі та створіть реальних користувачів через захищений адміністративний процес.

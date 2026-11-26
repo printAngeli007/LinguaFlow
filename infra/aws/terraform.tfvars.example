@@ -1,0 +1,10 @@
+aws_region = "eu-central-1"
+project_name = "linguaflow"
+s3_bucket_name = "replace-with-globally-unique-linguaflow-bucket"
+vpc_id = "vpc-xxxxxxxx"
+private_subnet_ids = ["subnet-aaaaaaaa", "subnet-bbbbbbbb"]
+database_allowed_cidrs = ["10.0.0.0/16"]
+db_instance_class = "db.t3.micro"
+db_name = "linguaflow"
+db_username = "linguaflowadmin"
+db_password = "replace-with-a-strong-password"

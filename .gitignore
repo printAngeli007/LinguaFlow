@@ -1,0 +1,42 @@
+.env
+*.py[cod]
+__pycache__/
+.venv/
+venv/
+node_modules/
+dist/
+build/
+.expo/
+.DS_Store
+.vscode/
+*.sqlite3
+.coverage
+.pytest_cache/
+.terraform/
+terraform.tfstate*
+# Environment variables and secrets
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+secrets/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Python / Django
+media/
+staticfiles/
+
+# IDE
+.idea/
+
+# AWS credentials
+.aws/
+
+# Terraform secrets and state
+*.tfvars
+*.tfvars.json
+crash.log

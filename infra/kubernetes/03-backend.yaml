@@ -1,0 +1,42 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: linguaflow
+spec:
+  selector: {app: backend}
+  ports:
+    - {port: 8000, targetPort: 8000}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: linguaflow
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: backend}
+  template:
+    metadata:
+      labels: {app: backend}
+    spec:
+      containers:
+        - name: backend
+          image: ghcr.io/your-org/linguaflow-backend:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args: ["python manage.py migrate && python manage.py seed_demo && gunicorn config.wsgi:application --bind 0.0.0.0:8000"]
+          ports:
+            - {containerPort: 8000}
+          envFrom:
+            - configMapRef: {name: linguaflow-config}
+            - secretRef: {name: linguaflow-secrets}
+          readinessProbe:
+            httpGet: {path: /api/health/, port: 8000}
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /api/health/, port: 8000}
+            initialDelaySeconds: 30
+            periodSeconds: 20

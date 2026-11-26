@@ -1,0 +1,7 @@
+Add these lines to the EXISTING `.env` file in the LinguaFlow project root. Keep all current database and Django settings; 
+
+OLLAMA_ENABLED=1
+OLLAMA_BASE_URL=http://host.docker.internal:11434
+OLLAMA_MODEL=qwen3:1.7b
+OLLAMA_NUM_CTX=2048
+OLLAMA_TIMEOUT=180

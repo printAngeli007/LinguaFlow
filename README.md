@@ -1,4 +1,4 @@
-# LinguaFlow — AI-Powered English Learning Platform
+# LinguaFlow — English Learning Platform
 
 Full-stack навчальна платформа: Django REST API, React Web, React Native / Expo, AI Tutor, PostgreSQL, Docker, Kubernetes, AWS Terraform starter та GitHub Actions.
 

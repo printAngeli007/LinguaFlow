@@ -1,3 +1,4 @@
+import uuid
 from django.conf import settings
 from django.db import models
 
@@ -71,3 +72,29 @@ class LearningResource(models.Model):
 
     def __str__(self):
         return f"{self.lesson.title}: {self.title}"
+
+
+class CourseCertificate(models.Model):
+    """Off-chain certificate metadata; only certificate_hash is written on-chain."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="course_certificates")
+    lesson = models.ForeignKey(Lesson, on_delete=models.PROTECT, related_name="certificates")
+    learner_reference = models.UUIDField(default=uuid.uuid4, editable=False)
+    completed_at = models.DateTimeField()
+    payload = models.JSONField(default=dict)
+    certificate_hash = models.CharField(max_length=66, unique=True)
+    transaction_hash = models.CharField(max_length=66, blank=True)
+    contract_address = models.CharField(max_length=42, blank=True)
+    chain_id = models.PositiveBigIntegerField(null=True, blank=True)
+    is_on_chain = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "lesson"], name="unique_certificate_per_user_lesson"),
+        ]
+
+    def __str__(self):
+        return f"Certificate {self.id} — {self.lesson.title}"

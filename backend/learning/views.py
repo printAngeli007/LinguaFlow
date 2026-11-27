@@ -1,15 +1,22 @@
+import re
+import uuid
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import generics, permissions, status, viewsets
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.authtoken.models import Token
 from .ai_service import get_tutor_reply
-from .models import Lesson, VocabularyWord, Exercise, ExerciseAttempt, UserProgress
+from .models import Lesson, VocabularyWord, Exercise, ExerciseAttempt, UserProgress, CourseCertificate
 from .serializers import (
     RegisterSerializer, LessonSerializer, VocabularySerializer, ExerciseSerializer,
     ProgressSerializer, TeacherLessonSerializer, TeacherExerciseSerializer,
-    TeacherVocabularySerializer,
+    TeacherVocabularySerializer, CourseCertificateSerializer,
 )
+from .blockchain_service import build_certificate_payload, certificate_hash, verify_certificate_issuance_receipt
 
 class HealthAPIView(APIView):
     authentication_classes = []
@@ -135,3 +142,96 @@ class TeacherVocabularyViewSet(viewsets.ModelViewSet):
     serializer_class = TeacherVocabularySerializer
     permission_classes = [IsTeacherOrAdmin]
     queryset = VocabularyWord.objects.select_related("lesson").all()
+
+
+class BlockchainConfigAPIView(APIView):
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        return Response({
+            "chain_id": settings.BLOCKCHAIN_CHAIN_ID,
+            "contract_address": settings.BLOCKCHAIN_CONTRACT_ADDRESS,
+            "rpc_url": settings.BLOCKCHAIN_RPC_URL,
+            "configured": bool(settings.BLOCKCHAIN_CONTRACT_ADDRESS),
+        })
+
+
+class CourseCertificateListPrepareAPIView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        certificates = CourseCertificate.objects.filter(user=request.user).select_related("lesson")
+        return Response(CourseCertificateSerializer(certificates, many=True).data)
+
+    def post(self, request):
+        lesson_id = request.data.get("lesson_id")
+        try:
+            lesson = Lesson.objects.get(pk=lesson_id, is_published=True)
+        except (Lesson.DoesNotExist, TypeError, ValueError):
+            return Response({"detail": "Published lesson not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        progress = UserProgress.objects.filter(user=request.user, lesson=lesson, completed=True).first()
+        if not progress:
+            return Response({"detail": "Complete all lesson exercises before requesting a certificate."}, status=status.HTTP_400_BAD_REQUEST)
+
+        existing = CourseCertificate.objects.filter(user=request.user, lesson=lesson).first()
+        if existing:
+            return Response(CourseCertificateSerializer(existing).data, status=status.HTTP_200_OK)
+
+        try:
+            with transaction.atomic():
+                certificate = CourseCertificate.objects.create(
+                    user=request.user, lesson=lesson, completed_at=progress.updated_at,
+                    certificate_hash="0x" + uuid.uuid4().hex + uuid.uuid4().hex,
+                )
+                payload = build_certificate_payload(certificate)
+                certificate.payload = payload
+                certificate.certificate_hash = certificate_hash(payload)
+                certificate.save(update_fields=["payload", "certificate_hash", "updated_at"])
+        except IntegrityError:
+            certificate = CourseCertificate.objects.get(user=request.user, lesson=lesson)
+            return Response(CourseCertificateSerializer(certificate).data, status=status.HTTP_200_OK)
+
+        return Response(CourseCertificateSerializer(certificate).data, status=status.HTTP_201_CREATED)
+
+
+class CourseCertificateConfirmAPIView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, certificate_id):
+        certificate = get_object_or_404(CourseCertificate, pk=certificate_id, user=request.user)
+        tx_hash = str(request.data.get("transaction_hash", "")).strip()
+        contract_address = str(request.data.get("contract_address", "")).strip()
+        try:
+            chain_id = int(request.data.get("chain_id"))
+        except (TypeError, ValueError):
+            return Response({"detail": "A valid chain_id is required."}, status=400)
+
+        if not re.fullmatch(r"0x[a-fA-F0-9]{64}", tx_hash):
+            return Response({"detail": "Invalid transaction hash."}, status=400)
+        if not re.fullmatch(r"0x[a-fA-F0-9]{40}", contract_address):
+            return Response({"detail": "Invalid contract address."}, status=400)
+        if chain_id != settings.BLOCKCHAIN_CHAIN_ID:
+            return Response({"detail": "Unexpected blockchain network."}, status=400)
+        configured_address = settings.BLOCKCHAIN_CONTRACT_ADDRESS
+        if not configured_address:
+            return Response({"detail": "Blockchain contract address is not configured on the server."}, status=503)
+        if contract_address.lower() != configured_address.lower():
+            return Response({"detail": "Contract address does not match server configuration."}, status=400)
+
+        receipt_ok, receipt_message = verify_certificate_issuance_receipt(
+            rpc_url=settings.BLOCKCHAIN_RPC_URL,
+            transaction_hash=tx_hash,
+            contract_address=contract_address,
+            expected_certificate_hash=certificate.certificate_hash,
+        )
+        if not receipt_ok:
+            return Response({"detail": receipt_message}, status=status.HTTP_400_BAD_REQUEST)
+
+        certificate.transaction_hash = tx_hash
+        certificate.contract_address = contract_address
+        certificate.chain_id = chain_id
+        certificate.is_on_chain = True
+        certificate.save(update_fields=["transaction_hash", "contract_address", "chain_id", "is_on_chain", "updated_at"])
+        return Response(CourseCertificateSerializer(certificate).data)

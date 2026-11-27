@@ -69,3 +69,40 @@ class LinguaFlowTests(TestCase):
         response = self.client.get("/api/auth/me/")
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.data["is_teacher"])
+
+class BlockchainCertificateTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.user = get_user_model().objects.create_user(
+            username="certificate_student", password="SecurePass123!"
+        )
+        self.lesson = Lesson.objects.create(
+            title="Present Simple", slug="present-simple-cert", level="A1",
+            description="Daily routines", is_published=True,
+        )
+        self.client.force_authenticate(user=self.user)
+
+    def test_certificate_cannot_be_prepared_before_lesson_completion(self):
+        response = self.client.post(
+            "/api/certificates/", {"lesson_id": self.lesson.id}, format="json"
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_completed_lesson_creates_stable_certificate_hash(self):
+        from .models import UserProgress, CourseCertificate
+        UserProgress.objects.create(user=self.user, lesson=self.lesson, completed=True)
+        response = self.client.post(
+            "/api/certificates/", {"lesson_id": self.lesson.id}, format="json"
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(len(response.data["certificate_hash"]), 66)
+        self.assertTrue(response.data["certificate_hash"].startswith("0x"))
+        self.assertEqual(CourseCertificate.objects.filter(user=self.user, lesson=self.lesson).count(), 1)
+
+    def test_repeated_prepare_returns_same_certificate(self):
+        from .models import UserProgress
+        UserProgress.objects.create(user=self.user, lesson=self.lesson, completed=True)
+        first = self.client.post("/api/certificates/", {"lesson_id": self.lesson.id}, format="json")
+        second = self.client.post("/api/certificates/", {"lesson_id": self.lesson.id}, format="json")
+        self.assertEqual(first.data["id"], second.data["id"])
+        self.assertEqual(first.data["certificate_hash"], second.data["certificate_hash"])

@@ -1,6 +1,8 @@
 # CourseCertificate test cases
 
-Use Remix VM and two accounts: deployer/issuer (Account 1) and non-owner (Account 2).
+## A. Solidity contract test in Remix VM
+
+Use Remix VM with two accounts: deployer/issuer (Account 1) and non-owner (Account 2). This tests contract logic only; Remix VM is not the live network used by the website.
 
 | # | Action | Expected result |
 |---|---|---|
@@ -16,4 +18,17 @@ Use Remix VM and two accounts: deployer/issuer (Account 1) and non-owner (Accoun
 | 10 | Account 2 tries to revoke a certificate | Reverts: owner only |
 | 11 | Account 1 transfers ownership to Account 2 | `owner` becomes Account 2 |
 
-No real wallet funds or public network deployment are required for these tests.
+## B. LinguaFlow application integration
+
+| # | Action | Expected result |
+|---|---|---|
+| 1 | Request a certificate before completing all lesson exercises | Django returns HTTP 400 |
+| 2 | Complete every exercise in a published lesson and open Certificates | The completed lesson appears |
+| 3 | Request a certificate | Django returns a stable 32-byte Keccak hash; no learner PII is included in the payload |
+| 4 | Connect MetaMask on Sepolia with the contract owner account and issue | MetaMask asks to sign; Sepolia transaction succeeds |
+| 5 | Confirm the transaction in Django | Backend verifies the receipt and `CertificateIssued` event, then stores the transaction hash |
+| 6 | Click Verify on-chain | The contract returns `valid = true` |
+| 7 | Try to issue from a non-owner wallet | Contract rejects the transaction |
+| 8 | Revoke with the owner account in Remix/contract tool and verify from the app | The UI reports that the certificate is revoked/invalid |
+
+No mainnet ETH or real-money transactions are needed. Use Sepolia test ETH only for the public integration test.

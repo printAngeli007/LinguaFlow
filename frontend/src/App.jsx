@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { BookOpen, Brain, ChartNoAxesColumn, CheckCircle2, ChevronRight, Languages, LogOut, Menu, Send, Sparkles, Target, Trophy, X, GraduationCap, Plus, Pencil, Trash2, Save } from "lucide-react";
+import { BrowserProvider, Contract, JsonRpcProvider, toBeHex } from "ethers";
+import certificateAbi from "./contracts/CourseCertificate.abi.json";
+import { BookOpen, Brain, ChartNoAxesColumn, CheckCircle2, ChevronRight, Languages, LogOut, Menu, Send, Sparkles, Target, Trophy, X, GraduationCap, Plus, Pencil, Trash2, Save, Award, ShieldCheck, ExternalLink } from "lucide-react";
 
 const API = import.meta.env.VITE_API_BASE || "";
 async function api(path, options = {}) {
@@ -12,7 +14,7 @@ async function api(path, options = {}) {
   return data;
 }
 
-const nav = [["Overview","overview",ChartNoAxesColumn],["Lessons","lessons",BookOpen],["Vocabulary","vocabulary",Languages],["AI Tutor","tutor",Brain],["Progress","progress",Target]];
+const nav = [["Overview","overview",ChartNoAxesColumn],["Lessons","lessons",BookOpen],["Vocabulary","vocabulary",Languages],["AI Tutor","tutor",Brain],["Progress","progress",Target],["Certificates","certificates",Award]];
 
 const lessonImages = [
   {
@@ -36,6 +38,8 @@ export default function App() {
   const [lessons,setLessons] = useState([]);
   const [words,setWords] = useState([]);
   const [progress,setProgress] = useState([]);
+  const [certificates,setCertificates] = useState([]);
+  const [blockchainConfig,setBlockchainConfig] = useState({configured:false,chain_id:11155111,contract_address:"",rpc_url:"https://ethereum-sepolia-rpc.publicnode.com"});
   const [notice,setNotice] = useState("");
   const [loading,setLoading] = useState(true);
   const [auth,setAuth] = useState(false);
@@ -53,13 +57,22 @@ export default function App() {
   async function refresh() {
     setLoading(true);
     try {
-      const [l,w] = await Promise.all([api("/lessons/"),api("/vocabulary/")]);
-      setLessons(l.results || l); setWords(w.results || w);
-      if (token) { try { setProgress(await api("/progress/")); } catch { setProgress([]); } }
+      const [l,w,bc] = await Promise.all([api("/lessons/"),api("/vocabulary/"),api("/blockchain/config/")]);
+      setLessons(l.results || l); setWords(w.results || w); setBlockchainConfig(bc);
+      if (token) {
+        const [p,c] = await Promise.all([api("/progress/"),api("/certificates/")]);
+        setProgress(p); setCertificates(c);
+      } else { setProgress([]); setCertificates([]); }
     } catch(e) { setNotice(e.message); }
     finally { setLoading(false); }
   }
   useEffect(()=>{refresh();},[token]);
+  useEffect(()=>{
+    if (!token || page !== "certificates") return;
+    Promise.all([api("/progress/"), api("/certificates/")])
+      .then(([p,c])=>{setProgress(p);setCertificates(c);})
+      .catch(error=>setNotice(error.message));
+  },[token,page]);
 
   async function authSubmit(e) {
     e.preventDefault();
@@ -77,7 +90,79 @@ export default function App() {
   }
   function logout() {
     localStorage.removeItem("linguaflow_token"); localStorage.removeItem("linguaflow_user");
-    setToken(""); setUser(""); setProgress([]); setNotice("Signed out.");
+    setToken(""); setUser(""); setProgress([]); setCertificates([]); setNotice("Signed out.");
+  }
+
+
+  async function issueCourseCertificate(lessonId) {
+    if (!token) { setAuthMode("login"); setAuth(true); return; }
+    if (!blockchainConfig.configured || !blockchainConfig.contract_address) {
+      setNotice("Blockchain is not configured yet. Deploy CourseCertificate to Sepolia and set BLOCKCHAIN_CONTRACT_ADDRESS in the backend .env.");
+      return;
+    }
+    try {
+      const prepared = await api("/certificates/", {method:"POST", body:JSON.stringify({lesson_id:lessonId})});
+      if (!window.ethereum) throw new Error("Install MetaMask to issue a certificate on Sepolia.");
+      let provider = new BrowserProvider(window.ethereum);
+      await provider.send("eth_requestAccounts", []);
+      const expectedChain = Number(blockchainConfig.chain_id || 11155111);
+      const currentNetwork = await provider.getNetwork();
+      if (Number(currentNetwork.chainId) !== expectedChain) {
+        try {
+          await window.ethereum.request({method:"wallet_switchEthereumChain", params:[{chainId:toBeHex(expectedChain)}]});
+        } catch (switchError) {
+          if (switchError.code !== 4902) throw switchError;
+          await window.ethereum.request({method:"wallet_addEthereumChain", params:[{
+            chainId:toBeHex(expectedChain), chainName:"Ethereum Sepolia",
+            nativeCurrency:{name:"Sepolia Ether",symbol:"ETH",decimals:18},
+            rpcUrls:[blockchainConfig.rpc_url], blockExplorerUrls:["https://sepolia.etherscan.io"]
+          }]});
+        }
+        provider = new BrowserProvider(window.ethereum);
+      }
+      const activeNetwork = await provider.getNetwork();
+      if (Number(activeNetwork.chainId) !== expectedChain) throw new Error("Please switch MetaMask to Ethereum Sepolia (chain ID 11155111).");
+      const signer = await provider.getSigner();
+      const signerAddress = await signer.getAddress();
+      const contract = new Contract(blockchainConfig.contract_address, certificateAbi, signer);
+      const owner = await contract.owner();
+      if (owner.toLowerCase() !== signerAddress.toLowerCase()) {
+        throw new Error("This wallet is not the contract owner. Deploy CourseCertificate on Sepolia using this MetaMask account, then set its address in the backend .env.");
+      }
+      const already = await contract.verifyCertificate(prepared.certificate_hash);
+      if (already[0]) {
+        setNotice("This certificate hash is already registered on-chain.");
+        await refresh();
+        return;
+      }
+      setNotice("Confirm the certificate transaction in MetaMask...");
+      const tx = await contract.issueCertificate(prepared.certificate_hash);
+      setNotice("Transaction sent. Waiting for Sepolia confirmation...");
+      await tx.wait();
+      await api(`/certificates/${prepared.id}/confirm/`, {method:"POST", body:JSON.stringify({transaction_hash:tx.hash, contract_address:blockchainConfig.contract_address, chain_id:expectedChain})});
+      await refresh();
+      setNotice("Blockchain certificate issued successfully on Sepolia.");
+    } catch (error) {
+      setNotice(error.shortMessage || error.reason || error.message || "Certificate issue failed.");
+    }
+  }
+
+  async function verifyCourseCertificate(certificateHash) {
+    if (!blockchainConfig.contract_address) { setNotice("Set the Sepolia contract address in the backend .env first."); return; }
+    try {
+      const provider = new JsonRpcProvider(blockchainConfig.rpc_url);
+      const contract = new Contract(blockchainConfig.contract_address, certificateAbi, provider);
+      const result = await contract.verifyCertificate(certificateHash);
+      if (result[0]) {
+        setNotice(`Certificate is VALID on Sepolia. Issued at ${new Date(Number(result[1]) * 1000).toLocaleString()}.`);
+      } else if (result[2] !== 0n) {
+        setNotice(`Certificate was REVOKED on Sepolia at ${new Date(Number(result[2]) * 1000).toLocaleString()}.`);
+      } else {
+        setNotice("No valid on-chain certificate was found for this hash.");
+      }
+    } catch (error) {
+      setNotice(error.shortMessage || error.message || "Could not verify certificate on Sepolia.");
+    }
   }
 
   const completed = progress.filter(p=>p.completed).length;
@@ -98,7 +183,8 @@ export default function App() {
         {page==="lessons"&&<Lessons lessons={lessons} loading={loading} token={token} notice={setNotice}/>}
         {page==="vocabulary"&&<Vocabulary words={words}/>}
         {page==="tutor"&&<Tutor token={token} notice={setNotice}/>}
-        {page==="progress"&&<Progress data={progress} token={token} completed={completed} average={average}/>}
+        {page==="progress"&&<Progress data={progress} token={token} completed={completed} average={average}/> }
+        {page==="certificates"&&<Certificates data={progress} certificates={certificates} config={blockchainConfig} token={token} onIssue={issueCourseCertificate} onVerify={verifyCourseCertificate}/> }
         {page==="teacher"&&isTeacher&&<TeacherStudio notice={setNotice} onChanged={refresh}/>}
       </section>
     </main>
@@ -276,6 +362,38 @@ function TeacherStudio({notice,onChanged}) {
     </div>
     <div className="section-title"><div className="eyebrow">CONTENT MANAGEMENT</div><h2>Existing lessons</h2></div>
     {loading?<div className="empty">Loading lessons...</div>:<div className="teacher-lesson-list">{lessons.map(item=><div className="teacher-lesson-row" key={item.id}><div><span className="level-chip">{item.level}</span><b>{item.title}</b><small>{item.slug} · {item.is_published?"Published":"Draft"}</small></div><div className="teacher-row-actions"><button className="outline" onClick={()=>editLesson(item)}><Pencil size={14}/> Edit</button><button className="danger-btn" onClick={()=>deleteLesson(item.id)}><Trash2 size={14}/> Delete</button></div></div>)}</div>}
+  </>;
+}
+
+function Certificates({data,certificates,config,token,onIssue,onVerify}) {
+  const [manualHash,setManualHash] = useState("");
+  const validHash = /^0x[a-fA-F0-9]{64}$/.test(manualHash.trim());
+  const completedCourses = token ? data.filter(item=>item.completed) : [];
+  const byLesson = new Map(certificates.map(item=>[Number(item.lesson_id),item]));
+  return <>
+    <Heading tag="BLOCKCHAIN CREDENTIALS" title="Verifiable course certificates." desc="LinguaFlow stores certificate details privately and anchors only a Keccak-256 proof on Ethereum Sepolia."/>
+    <div className="certificate-notice">
+      <ShieldCheck size={20}/><div><b>Sepolia test network</b><p>Testnet transactions use Sepolia test ETH, not real funds. Issuing requires MetaMask and the wallet that deployed the CourseCertificate contract.</p></div>
+    </div>
+    {!config.configured&&<div className="notice">Blockchain contract is not configured yet. Deploy CourseCertificate to Sepolia and set BLOCKCHAIN_CONTRACT_ADDRESS in the backend .env.</div>}
+    <div className="panel certificate-verify-panel">
+      <div><div className="eyebrow">PUBLIC VERIFICATION</div><h3>Verify a certificate hash</h3><p>Paste the 0x-prefixed 32-byte certificate hash to check its status directly on Sepolia.</p></div>
+      <input className="search" value={manualHash} onChange={e=>setManualHash(e.target.value)} placeholder="0x… (64 hexadecimal characters)" aria-label="Certificate hash"/>
+      <button className="outline" disabled={!config.configured||!validHash} onClick={()=>onVerify(manualHash.trim())}>Verify on blockchain</button>
+    </div>
+    {!token&&<Empty text="Sign in to issue certificates for your completed lessons. Public hash verification is available above."/>}
+    {token&&completedCourses.length===0&&<Empty text="Complete all exercises in a lesson to unlock its certificate."/>}
+    {token&&<div className="certificate-list">
+      {completedCourses.map(item=>{
+        const certificate=byLesson.get(Number(item.lesson));
+        return <div className="panel certificate-card" key={item.lesson}>
+          <div className="certificate-icon"><Award size={22}/></div>
+          <div className="certificate-copy"><span className="level-chip">{item.lesson_level}</span><h3>{item.lesson_title}</h3>
+            {certificate?<><small className="certificate-hash">Hash: {certificate.certificate_hash}</small><p>{certificate.is_on_chain?"Registered on blockchain":"Prepared — waiting for on-chain registration"}</p>{certificate.transaction_hash&&<a href={`https://sepolia.etherscan.io/tx/${certificate.transaction_hash}`} target="_blank" rel="noreferrer">View transaction <ExternalLink size={12}/></a>}</>:<p>Course completed. You can issue its verifiable certificate.</p>}</div>
+          <div className="certificate-actions">{certificate?.is_on_chain?<button className="outline" onClick={()=>onVerify(certificate.certificate_hash)}>Verify on-chain</button>:<button className="primary" disabled={!config.configured} onClick={()=>onIssue(item.lesson)}>{certificate?"Continue registration":"Issue certificate"}</button>}</div>
+        </div>;
+      })}
+    </div>}
   </>;
 }
 

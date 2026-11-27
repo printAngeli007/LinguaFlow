@@ -1,6 +1,6 @@
 from django.contrib import admin
 from .models import (
-    Lesson, VocabularyWord, Exercise, ExerciseAttempt,
+    CourseCertificate, Lesson, VocabularyWord, Exercise, ExerciseAttempt,
     UserProgress, LearningResource,
 )
 
@@ -31,3 +31,10 @@ class VocabularyAdmin(admin.ModelAdmin):
 
 admin.site.register(ExerciseAttempt)
 admin.site.register(UserProgress)
+
+
+@admin.register(CourseCertificate)
+class CourseCertificateAdmin(admin.ModelAdmin):
+    list_display = ("id", "user", "lesson", "is_on_chain", "created_at")
+    search_fields = ("certificate_hash", "transaction_hash", "user__username", "lesson__title")
+    readonly_fields = ("id", "learner_reference", "payload", "certificate_hash", "transaction_hash", "created_at", "updated_at")

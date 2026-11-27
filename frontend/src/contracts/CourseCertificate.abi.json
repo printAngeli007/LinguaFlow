@@ -1,0 +1,9 @@
+[
+  {"type":"function","name":"owner","stateMutability":"view","inputs":[],"outputs":[{"name":"","type":"address"}]},
+  {"type":"function","name":"issueCertificate","stateMutability":"nonpayable","inputs":[{"name":"certificateHash","type":"bytes32"}],"outputs":[]},
+  {"type":"function","name":"verifyCertificate","stateMutability":"view","inputs":[{"name":"certificateHash","type":"bytes32"}],"outputs":[{"name":"valid","type":"bool"},{"name":"issuedAt","type":"uint256"},{"name":"revokedAt","type":"uint256"}]},
+  {"type":"function","name":"revokeCertificate","stateMutability":"nonpayable","inputs":[{"name":"certificateHash","type":"bytes32"}],"outputs":[]},
+  {"type":"function","name":"transferOwnership","stateMutability":"nonpayable","inputs":[{"name":"newOwner","type":"address"}],"outputs":[]},
+  {"type":"event","name":"CertificateIssued","anonymous":false,"inputs":[{"indexed":true,"name":"certificateHash","type":"bytes32"},{"indexed":true,"name":"issuer","type":"address"},{"indexed":false,"name":"issuedAt","type":"uint256"}]},
+  {"type":"event","name":"CertificateRevoked","anonymous":false,"inputs":[{"indexed":true,"name":"certificateHash","type":"bytes32"},{"indexed":true,"name":"issuer","type":"address"},{"indexed":false,"name":"revokedAt","type":"uint256"}]}
+]

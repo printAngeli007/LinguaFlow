@@ -1,0 +1,9 @@
+Add these lines to the EXISTING backend .env after you deploy CourseCertificate to Ethereum Sepolia.
+Do not replace the whole .env and do not commit it to GitHub.
+
+BLOCKCHAIN_CHAIN_ID=11155111
+BLOCKCHAIN_CONTRACT_ADDRESS=0xYOUR_SEPOLIA_CONTRACT_ADDRESS
+BLOCKCHAIN_RPC_URL=https://ethereum-sepolia-rpc.publicnode.com
+
+Replace 0xYOUR_SEPOLIA_CONTRACT_ADDRESS with the address from the MetaMask/Sepolia deployment.
+Do not use the address created by Remix VM: that deployment is local to Remix only.

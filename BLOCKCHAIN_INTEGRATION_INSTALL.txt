@@ -1,0 +1,27 @@
+LINGUAFLOW BLOCKCHAIN CERTIFICATES INTEGRATION
+
+1) Extract this patch directly into the existing LinguaFlow project root. Allow files to be replaced.
+2) Keep your existing .env. Add the three lines from BLOCKCHAIN_ENV_SNIPPET.txt only after deploying the contract to Sepolia.
+3) Frontend dependency: in CMD, run:
+   cd frontend
+   npm install
+   npm run build
+   cd ..
+4) Apply backend migration / rebuild. Docker Compose runs migrations on backend startup:
+   docker compose up -d --build backend frontend
+   Or, without Docker, from backend: python manage.py migrate
+5) Before the blockchain buttons can issue transactions, deploy CourseCertificate.sol to Ethereum Sepolia:
+   - Install/use MetaMask; select Ethereum Sepolia (chain ID 11155111).
+   - Obtain Sepolia test ETH from a testnet faucet (test ETH has no real-money value).
+   - In Remix choose Environment: Injected Provider - MetaMask, confirm Sepolia, compile and deploy CourseCertificate.sol.
+   - Copy the deployed contract address and put it into BLOCKCHAIN_CONTRACT_ADDRESS in backend .env.
+   - The MetaMask account that deployed the contract is the owner; use that same account when issuing from LinguaFlow.
+6) Restart/rebuild the backend after .env changes:
+   docker compose up -d --build backend frontend
+7) In LinguaFlow sign in as a learner, complete every exercise in a published lesson, open Certificates, and select Issue certificate. MetaMask asks you to confirm. Once confirmed, use Verify on-chain.
+
+Important:
+- The address from Remix VM is NOT usable by the hosted website. Remix VM is a temporary local chain. Use Sepolia for the actual website integration.
+- Never put a MetaMask private key or seed phrase in Django .env, GitHub, or this project.
+- Only the certificate hash is placed on-chain. Learner data remains in Django/PostgreSQL.
+- This integration has been syntax/static checked; run npm install and npm run build in your project environment to resolve dependencies and confirm the production bundle there.

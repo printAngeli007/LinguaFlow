@@ -4,6 +4,7 @@ from .views import (
     LessonViewSet, VocabularyViewSet, ExerciseViewSet, ProgressAPIView,
     SubmitExerciseAPIView, TutorAPIView, CurrentUserAPIView,
     TeacherLessonViewSet, TeacherExerciseViewSet, TeacherVocabularyViewSet,
+    BlockchainConfigAPIView, CourseCertificateListPrepareAPIView, CourseCertificateConfirmAPIView,
 )
 
 router = DefaultRouter()
@@ -20,4 +21,7 @@ urlpatterns = [
     path("progress/", ProgressAPIView.as_view()),
     path("exercises/<int:exercise_id>/submit/", SubmitExerciseAPIView.as_view()),
     path("tutor/chat/", TutorAPIView.as_view()),
+    path("blockchain/config/", BlockchainConfigAPIView.as_view()),
+    path("certificates/", CourseCertificateListPrepareAPIView.as_view()),
+    path("certificates/<uuid:certificate_id>/confirm/", CourseCertificateConfirmAPIView.as_view()),
 ]

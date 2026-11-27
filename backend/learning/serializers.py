@@ -1,6 +1,6 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
-from .models import Lesson, VocabularyWord, Exercise, UserProgress, LearningResource
+from .models import Lesson, VocabularyWord, Exercise, UserProgress, LearningResource, CourseCertificate
 
 User = get_user_model()
 
@@ -78,3 +78,18 @@ class TeacherVocabularySerializer(serializers.ModelSerializer):
     class Meta:
         model = VocabularyWord
         fields = ["id", "lesson", "word", "translation", "example", "level"]
+
+
+class CourseCertificateSerializer(serializers.ModelSerializer):
+    lesson_id = serializers.IntegerField(read_only=True)
+    lesson_title = serializers.CharField(source="lesson.title", read_only=True)
+    lesson_level = serializers.CharField(source="lesson.level", read_only=True)
+
+    class Meta:
+        model = CourseCertificate
+        fields = [
+            "id", "lesson_id", "lesson_title", "lesson_level",
+            "certificate_hash", "transaction_hash", "contract_address",
+            "chain_id", "is_on_chain", "created_at",
+        ]
+        read_only_fields = fields

@@ -5,8 +5,21 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
-    "splash": {"backgroundColor": "#102c2a"},
-    "ios": {"supportsTablet": true},
-    "android": {"package": "com.linguaflow.mobile"}
+    "splash": {
+      "backgroundColor": "#102C2A"
+    },
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true
+        }
+      }
+    },
+    "android": {
+      "package": "com.linguaflow.mobile",
+      "usesCleartextTraffic": true
+    }
   }
 }

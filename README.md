@@ -173,7 +173,20 @@ Terraform starter files are in `infra/aws/`; Kubernetes manifests are in `infra/
 
 ## Mobile application
 
-The mobile application is a separate next development stage. The current submission focuses on the web version.
+LinguaFlow also includes a mobile application developed with React Native and Expo. The mobile client is maintained in the `mobile/` directory of the same repository and uses the existing Django REST API.
+
+The mobile application is designed to provide access to the main learning features of the platform:
+
+- User authentication
+- Learning dashboard and lessons
+- Vocabulary
+- AI Tutor
+- Learning progress
+- Course certificates
+
+The mobile application shares the backend and database with the web version, so learning data is managed through the same API.
+
+The mobile client is developed as a separate application and is not included in the current AWS web deployment.
 
 ## Security notes
 
